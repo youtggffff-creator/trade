@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Gold Terminal — Live MT5</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap');
+  :root {
+    --bg:#0A0C10; --panel:#12151B; --panel2:#171B22; --border:#232830;
+    --gold:#C9A34E; --buy:#1FCE87; --sell:#F0475C;
+    --text:#E7E9EC; --muted:#7C8592; --dim:#4B525C; --warn:#E8A33D;
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:'JetBrains Mono',monospace; }
+  .label { font-family:'Space Grotesk',sans-serif; }
+  .app { display:flex; min-height:100vh; }
+  .sidebar { width:200px; background:var(--panel); border-right:1px solid var(--border); padding:16px; display:flex; flex-direction:column; }
+  .brand { font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:14px; color:var(--gold); margin-bottom:2px; }
+  .brand-sub { font-size:10px; color:var(--dim); margin-bottom:18px; }
+  .navitem { display:flex; align-items:center; gap:10px; padding:11px 16px; border-radius:8px; cursor:pointer; color:var(--muted); font-family:'Space Grotesk',sans-serif; font-weight:500; font-size:13px; margin-bottom:3px; }
+  .navitem.active { background:#1F2530; color:var(--text); }
+  .navitem:hover:not(.active) { background:#14181F; }
+  .navbadge { margin-left:auto; background:var(--gold); color:#1A1305; font-size:10px; font-weight:700; border-radius:10px; padding:1px 6px; }
+  .dot { width:6px; height:6px; border-radius:50%; background:var(--buy); margin-left:auto; }
+  .sidebar-foot { margin-top:auto; padding-top:16px; border-top:1px solid var(--border); }
+  .main { flex:1; display:flex; flex-direction:column; min-width:0; }
+  .topbar { display:flex; flex-wrap:wrap; gap:20px; padding:14px 22px; border-bottom:1px solid var(--border); align-items:center; }
+  .pill { font-size:10px; padding:4px 8px; border-radius:4px; }
+  .content { flex:1; padding:22px; overflow-y:auto; }
+  .page { display:none; }
+  .page.active { display:block; }
+  .card { background:var(--panel2); border:1px solid var(--border); border-radius:12px; padding:18px; margin-bottom:16px; }
+  .card-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
+  .card-title { font-family:'Space Grotesk',sans-serif; font-size:12px; color:var(--muted); font-weight:700; letter-spacing:.04em; }
+  .btn { cursor:pointer; border:none; font-family:'Space Grotesk',sans-serif; font-weight:700; border-radius:6px; padding:10px 14px; font-size:13px; }
+  .btn:hover { opacity:.85; } .btn:disabled { opacity:.35; cursor:not-allowed; }
+  .btn-buy { background:var(--buy); color:#04231A; }
+  .btn-sell { background:var(--sell); color:#2E0507; }
+  .btn-ghost { background:var(--panel); color:var(--text); font-size:11px; padding:6px 10px; }
+  .btn-gold { background:var(--gold); color:#1A1305; }
+  input, .input { background:#0D1015; border:1px solid var(--border); color:var(--text); border-radius:6px; padding:8px 9px; font-family:'JetBrains Mono',monospace; font-size:12px; width:100%; }
+  input:focus { outline:none; border-color:var(--gold); }
+  .tab { background:transparent; border:1px solid var(--border); color:var(--muted); padding:6px 13px; border-radius:6px; cursor:pointer; font-size:12px; font-family:'Space Grotesk',sans-serif; }
+  .tab.active { background:var(--gold); color:#1A1305; border-color:var(--gold); }
+  .row { display:flex; justify-content:space-between; align-items:center; padding:10px 8px; border-bottom:1px solid var(--border); font-size:12px; }
+  .row:hover { background:#1C2028; }
+  .toggle { width:40px; height:22px; border-radius:12px; background:var(--panel); border:1px solid var(--border); position:relative; cursor:pointer; }
+  .toggle.on { background:var(--gold); }
+  .toggle span { position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:var(--bg); transition:left .15s; }
+  .toggle.on span { left:20px; background:#1A1305; }
+  .muted { color:var(--muted); } .dim { color:var(--dim); }
+  .grid2 { display:flex; gap:12px; flex-wrap:wrap; }
+  .grid2 > div { flex:1 1 160px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="sidebar">
+    <div class="brand">◆ GOLD TERMINAL</div>
+    <div class="brand-sub">live MT5 connection</div>
+    <div class="navitem active" data-page="market"><span>Market</span></div>
+    <div class="navitem" data-page="signals"><span>Signals</span></div>
+    <div class="navitem" data-page="autotrade"><span>Auto-Trade</span><span id="autoDot" class="dot" style="display:none"></span></div>
+    <div class="navitem" data-page="news"><span>News</span></div>
+    <div class="navitem" data-page="positions"><span>Positions</span><span id="posBadge" class="navbadge" style="display:none">0</span></div>
+    <div class="sidebar-foot">
+      <div style="font-size:10px;color:var(--muted);margin-bottom:3px;">XAUUSD <span id="connDot" style="color:var(--sell)">● offline</span></div>
+      <div id="sidePrice" style="font-size:18px;font-weight:700;margin-bottom:10px;">--</div>
+      <div style="font-size:9px;color:var(--dim);">scan every 5s</div>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="topbar">
+      <span class="pill" id="dryPill" style="background:#2A2410;color:var(--gold);">DRY RUN</span>
+      <span style="font-size:12px;"><span class="muted">today </span><b id="pnlToday">--</b></span>
+      <span style="font-size:12px;"><span class="muted">balance </span><b id="balance">--</b></span>
+      <span style="font-size:12px;"><span class="muted">equity </span><b id="equity" style="color:var(--gold);">--</b></span>
+      <span id="liveTag" style="font-size:11px;color:var(--buy);display:none;margin-left:auto;">● AUTO-TRADE LIVE</span>
+    </div>
+    <div id="lockBanner" style="display:none;padding:8px 22px;background:#2A1010;border-bottom:1px solid var(--border);font-size:12px;color:var(--sell);font-weight:700;"></div>
+
+    <div class="content">
+      <!-- MARKET -->
+      <div class="page active" id="page-market">
+        <div style="display:flex;gap:6px;margin-bottom:14px;" id="tfTabs"></div>
+        <div class="card">
+          <div class="card-head"><span class="card-title">XAUUSD CHART</span><span id="marketSignalTag" style="font-size:11px;font-weight:700;"></span></div>
+          <canvas id="chart" width="760" height="300" style="width:100%;height:300px;"></canvas>
+        </div>
+        <div class="card">
+          <div class="card-title" style="margin-bottom:10px;">MANUAL ORDER TICKET</div>
+          <div style="display:flex;gap:6px;margin-bottom:10px;">
+            <button class="tab active" id="typeMarket">Market</button>
+            <button class="tab" id="typeLimit">Limit</button>
+            <input id="lotInput" type="number" step="0.01" min="0.01" value="0.01" placeholder="lot" style="flex:1;">
+          </div>
+          <input id="limitPriceInput" type="number" step="0.01" placeholder="limit price" style="display:none;margin-bottom:10px;">
+          <div style="display:flex;gap:8px;margin-bottom:12px;">
+            <input id="slInput" type="number" step="0.01" placeholder="stop loss (optional)">
+            <input id="tpInput" type="number" step="0.01" placeholder="take profit (optional)">
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-buy" id="buyBtn" style="flex:1;">▲ BUY</button>
+            <button class="btn btn-sell" id="sellBtn" style="flex:1;">▼ SELL</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- SIGNALS -->
+      <div class="page" id="page-signals">
+        <div class="card">
+          <div class="card-title" style="margin-bottom:10px;">ENGINE READOUT</div>
+          <div style="text-align:center;padding:14px 0;">
+            <div id="bigSignal" style="font-size:34px;font-weight:700;">WAIT</div>
+            <div id="bigConf" class="muted" style="font-size:13px;"></div>
+          </div>
+          <div id="reasonsList" style="font-size:12px;color:var(--muted);"></div>
+        </div>
+        <div class="card">
+          <div class="card-title" style="margin-bottom:10px;">MULTI-TIMEFRAME SCAN</div>
+          <div id="tfScan"></div>
+        </div>
+      </div>
+
+      <!-- AUTOTRADE -->
+      <div class="page" id="page-autotrade">
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">AUTO-TRADE ENGINE</span>
+            <div class="toggle" id="autoToggle"><span></span></div>
+          </div>
+          <div class="muted" style="font-size:12px;margin-bottom:6px;" id="autoStatusText">Off.</div>
+          <div class="card-head" style="margin-top:14px;">
+            <span class="card-title">DRY RUN (no real orders)</span>
+            <div class="toggle on" id="dryToggle"><span></span></div>
+          </div>
+          <div class="dim" style="font-size:10px;">Turn this OFF only when you're ready for real orders on your account.</div>
+        </div>
+        <div class="card">
+          <div class="card-title" style="margin-bottom:10px;">RISK & LIMITS</div>
+          <div class="grid2" style="margin-bottom:12px;">
+            <div><label class="dim" style="font-size:10px;">Auto-trade timeframe</label>
+              <select id="autoTfSelect" class="input"><option>1m</option><option selected>5m</option><option>15m</option><option>30m</option><option>1h</option></select></div>
+            <div><label class="dim" style="font-size:10px;">Lot size</label><input id="lotSizeSetting" type="number" step="0.01" value="0.01"></div>
+          </div>
+          <div class="grid2" style="margin-bottom:12px;">
+            <div><label class="dim" style="font-size:10px;">Min confidence to fire %</label><input id="confSetting" type="number" value="70"></div>
+            <div><label class="dim" style="font-size:10px;">Max hold (minutes)</label><input id="holdSetting" type="number" value="120"></div>
+          </div>
+          <div class="grid2" style="margin-bottom:12px;">
+            <div><label class="dim" style="font-size:10px;">Daily loss limit $</label><input id="lossSetting" type="number" value="50"></div>
+            <div><label class="dim" style="font-size:10px;">Daily win target $</label><input id="winSetting" type="number" value="100"></div>
+          </div>
+          <button class="btn btn-gold" id="saveSettingsBtn">Save settings</button>
+        </div>
+        <div class="card">
+          <div class="card-title" style="margin-bottom:10px;">ACTIVITY LOG</div>
+          <div id="activityLog" style="font-size:11px;"></div>
+        </div>
+      </div>
+
+      <!-- NEWS -->
+      <div class="page" id="page-news">
+        <div class="card">
+          <div class="card-title" style="margin-bottom:6px;">ECONOMIC CALENDAR</div>
+          <div class="dim" style="font-size:10px;margin-bottom:12px;">Demo calendar for this build — not a live feed.</div>
+          <div id="newsList"></div>
+        </div>
+      </div>
+
+      <!-- POSITIONS -->
+      <div class="page" id="page-positions">
+        <div class="card">
+          <div class="card-head"><span class="card-title" id="posTitle">OPEN POSITIONS</span><button class="btn btn-ghost" id="closeAllBtn">Close all</button></div>
+          <div id="posList"></div>
+        </div>
+        <div class="card">
+          <div class="card-title" style="margin-bottom:10px;">TRADE HISTORY (TODAY)</div>
+          <div id="historyList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const TF_LIST = ["1m","5m","15m","30m","1h"];
+let currentTf = "5m";
+let orderType = "MARKET";
+let lastCandles = [];
+
+// ---- nav ----
+document.querySelectorAll(".navitem").forEach(el => {
+  el.addEventListener("click", () => {
+    document.querySelectorAll(".navitem").forEach(n => n.classList.remove("active"));
+    document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+    el.classList.add("active");
+    document.getElementById("page-" + el.dataset.page).classList.add("active");
+  });
+});
+
+// ---- timeframe tabs ----
+const tfTabs = document.getElementById("tfTabs");
+TF_LIST.forEach(tf => {
+  const b = document.createElement("button");
+  b.className = "tab" + (tf === currentTf ? " active" : "");
+  b.textContent = tf;
+  b.onclick = () => { currentTf = tf; document.querySelectorAll("#tfTabs .tab").forEach(t=>t.classList.remove("active")); b.classList.add("active"); refreshChart(); refreshSignal(); };
+  tfTabs.appendChild(b);
+});
+
+document.getElementById("typeMarket").onclick = () => { orderType = "MARKET"; document.getElementById("typeMarket").classList.add("active"); document.getElementById("typeLimit").classList.remove("active"); document.getElementById("limitPriceInput").style.display="none"; };
+document.getElementById("typeLimit").onclick = () => { orderType = "LIMIT"; document.getElementById("typeLimit").classList.add("active"); document.getElementById("typeMarket").classList.remove("active"); document.getElementById("limitPriceInput").style.display="block"; };
+
+async function placeOrder(side) {
+  const body = {
+    side, lot: parseFloat(document.getElementById("lotInput").value) || 0.01,
+    sl: document.getElementById("slInput").value || null,
+    tp: document.getElementById("tpInput").value || null,
+    type: orderType, limit_price: document.getElementById("limitPriceInput").value || null,
+  };
+  const res = await fetch("/api/order", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body) });
+  const data = await res.json();
+  if (!data.ok) alert("Order failed: " + data.error);
+  refreshAll();
+}
+document.getElementById("buyBtn").onclick = () => placeOrder("BUY");
+document.getElementById("sellBtn").onclick = () => placeOrder("SELL");
+document.getElementById("closeAllBtn").onclick = async () => { await fetch("/api/closeall", {method:"POST"}); refreshAll(); };
+
+document.getElementById("autoToggle").onclick = async function() {
+  const enabled = !this.classList.contains("on");
+  await fetch("/api/autotrade", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({enabled}) });
+  refreshStatus();
+};
+document.getElementById("dryToggle").onclick = async function() {
+  const dry_run = !this.classList.contains("on");
+  if (!dry_run && !confirm("Turn OFF dry run? This will allow REAL orders on your account.")) return;
+  await fetch("/api/dryrun", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({dry_run}) });
+  refreshStatus();
+};
+document.getElementById("saveSettingsBtn").onclick = async () => {
+  const body = {
+    lot_size: parseFloat(document.getElementById("lotSizeSetting").value),
+    min_confidence: parseInt(document.getElementById("confSetting").value),
+    max_hold_minutes: parseInt(document.getElementById("holdSetting").value),
+    daily_loss_limit: parseFloat(document.getElementById("lossSetting").value),
+    daily_win_target: parseFloat(document.getElementById("winSetting").value),
+    auto_tf: document.getElementById("autoTfSelect").value,
+  };
+  await fetch("/api/settings", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body) });
+  alert("Settings saved.");
+};
+
+function fmt(n, d=2) { if (n===null||n===undefined||isNaN(n)) return "--"; return Number(n).toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d}); }
+function timeAgo(sec) { if (sec<0) return "in progress"; const m=Math.ceil(sec/60); return `in ${m}m`; }
+
+function drawChart(candles) {
+  const canvas = document.getElementById("chart");
+  const ctx = canvas.getContext("2d");
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0,0,w,h);
+  if (!candles.length) return;
+  const vis = candles.slice(-70);
+  const highs = vis.map(c=>c.h), lows = vis.map(c=>c.l);
+  const max = Math.max(...highs), min = Math.min(...lows);
+  const pad = (max-min)*0.08 || 1;
+  const top = max+pad, bottom = min-pad;
+  const scaleY = p => h - ((p-bottom)/(top-bottom))*h;
+  const cw = w/vis.length;
+  vis.forEach((c,i) => {
+    const x = i*cw + cw/2;
+    const up = c.c >= c.o;
+    ctx.strokeStyle = ctx.fillStyle = up ? "#1FCE87" : "#F0475C";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, scaleY(c.h)); ctx.lineTo(x, scaleY(c.l)); ctx.stroke();
+    const bodyTop = scaleY(Math.max(c.o,c.c)), bodyBottom = scaleY(Math.min(c.o,c.c));
+    ctx.fillRect(x-cw*0.32, bodyTop, cw*0.64, Math.max(1.5, bodyBottom-bodyTop));
+  });
+}
+
+async function refreshChart() {
+  const res = await fetch(`/api/candles?tf=${currentTf}`);
+  const data = await res.json();
+  lastCandles = data;
+  drawChart(data);
+}
+
+async function refreshSignal() {
+  const res = await fetch(`/api/signal?tf=${currentTf}`);
+  const s = await res.json();
+  document.getElementById("bigSignal").textContent = s.signal;
+  document.getElementById("bigSignal").style.color = s.signal==="BUY" ? "var(--buy)" : s.signal==="SELL" ? "var(--sell)" : "var(--dim)";
+  document.getElementById("bigConf").textContent = s.signal!=="WAIT" ? `${s.confidence}% confidence · entry ${fmt(s.entry)} · SL ${fmt(s.sl)} · TP ${fmt(s.tp)}` : "";
+  document.getElementById("reasonsList").innerHTML = (s.reasons||[]).map(r=>`<div style="padding:4px 0;">• ${r}</div>`).join("");
+  const tag = document.getElementById("marketSignalTag");
+  tag.textContent = s.signal!=="WAIT" ? `${s.signal} ${s.confidence}%` : "WAIT";
+  tag.style.color = s.signal==="BUY" ? "var(--buy)" : s.signal==="SELL" ? "var(--sell)" : "var(--dim)";
+}
+
+async function refreshSignalsAll() {
+  const res = await fetch("/api/signals_all");
+  const all = await res.json();
+  const el = document.getElementById("tfScan");
+  el.innerHTML = "";
+  TF_LIST.forEach(tf => {
+    const s = all[tf] || {signal:"WAIT",confidence:0};
+    const div = document.createElement("div");
+    div.className = "row";
+    div.style.cursor = "pointer";
+    div.onclick = () => { currentTf = tf; document.querySelectorAll("#tfTabs .tab").forEach(t=>t.classList.toggle("active", t.textContent===tf)); refreshChart(); refreshSignal(); };
+    div.innerHTML = `<span>${tf}</span><span style="font-weight:700;color:${s.signal==='BUY'?'var(--buy)':s.signal==='SELL'?'var(--sell)':'var(--dim)'}">${s.signal==='WAIT'?'WAIT':s.signal+' '+s.confidence+'%'}</span>`;
+    el.appendChild(div);
+  });
+}
+
+async function refreshPositions() {
+  const res = await fetch("/api/positions");
+  const positions = await res.json();
+  document.getElementById("posBadge").style.display = positions.length ? "inline-block" : "none";
+  document.getElementById("posBadge").textContent = positions.length;
+  document.getElementById("posTitle").textContent = `OPEN POSITIONS (${positions.length})`;
+  const el = document.getElementById("posList");
+  el.innerHTML = positions.length ? "" : '<div class="dim" style="font-size:12px;">No open positions.</div>';
+  positions.forEach(p => {
+    const div = document.createElement("div");
+    div.className = "row";
+    div.innerHTML = `<div><span style="color:${p.side==='BUY'?'var(--buy)':'var(--sell)'};font-weight:700;">${p.side}</span>
+      <span class="muted">${fmt(p.lot,2)} lot</span> entry ${fmt(p.entry)}
+      <span class="dim" style="font-size:10px;">held ${p.held_min}m</span></div>
+      <div><span style="color:${p.pnl>=0?'var(--buy)':'var(--sell)'};font-weight:700;">${p.pnl>=0?'+':''}${fmt(p.pnl)}</span>
+      <button class="btn btn-ghost" style="margin-left:8px;" onclick="closeTicket(${p.ticket})">✕</button></div>`;
+    el.appendChild(div);
+  });
+}
+async function closeTicket(ticket) { await fetch(`/api/close/${ticket}`, {method:"POST"}); refreshAll(); }
+
+async function refreshHistory() {
+  const res = await fetch("/api/history");
+  const hist = await res.json();
+  const el = document.getElementById("historyList");
+  el.innerHTML = hist.length ? "" : '<div class="dim" style="font-size:12px;">No closed trades yet today.</div>';
+  hist.forEach(t => {
+    const div = document.createElement("div");
+    div.className = "row";
+    div.innerHTML = `<span class="muted">${t.side} @ ${fmt(t.price)}</span><span style="color:${t.profit>=0?'var(--buy)':'var(--sell)'};font-weight:700;">${t.profit>=0?'+':''}${fmt(t.profit)}</span>`;
+    el.appendChild(div);
+  });
+}
+
+async function refreshLog() {
+  const res = await fetch("/api/log");
+  const log = await res.json();
+  document.getElementById("activityLog").innerHTML = log.length ? log.map(e => `<div style="padding:5px 0;border-bottom:1px solid var(--border);"><span class="dim">${new Date(e.t*1000).toLocaleTimeString()}</span> <span class="muted">${e.msg}</span></div>`).join("") : '<div class="dim">No activity yet.</div>';
+}
+
+async function refreshNews() {
+  const res = await fetch("/api/news");
+  const events = await res.json();
+  const el = document.getElementById("newsList");
+  el.innerHTML = events.length ? "" : '<div class="dim" style="font-size:12px;">No events in this window.</div>';
+  events.forEach(e => {
+    const soon = e.remaining_sec <= 120;
+    const div = document.createElement("div");
+    div.className = "row";
+    if (soon) div.style.background = "#2A1010";
+    div.innerHTML = `<div><div style="font-weight:${soon?700:500};color:${soon?'var(--sell)':'var(--text)'};">${e.label}</div><div class="dim" style="font-size:10px;">${e.impact} impact</div></div><div class="muted">${timeAgo(e.remaining_sec)}</div>`;
+    el.appendChild(div);
+  });
+}
+
+async function refreshStatus() {
+  const res = await fetch("/api/status");
+  const s = await res.json();
+  document.getElementById("connDot").textContent = s.connected ? "● live" : "● offline";
+  document.getElementById("connDot").style.color = s.connected ? "var(--buy)" : "var(--sell)";
+  document.getElementById("sidePrice").textContent = fmt(s.price);
+  document.getElementById("balance").textContent = fmt(s.balance);
+  document.getElementById("equity").textContent = fmt(s.equity);
+  document.getElementById("pnlToday").textContent = (s.pnl_today>=0?'+':'')+fmt(s.pnl_today);
+  document.getElementById("pnlToday").style.color = s.pnl_today>=0 ? "var(--buy)" : "var(--sell)";
+  document.getElementById("dryPill").style.display = s.config.dry_run ? "inline-block" : "none";
+
+  document.getElementById("autoToggle").classList.toggle("on", s.config.auto_trade_enabled);
+  document.getElementById("dryToggle").classList.toggle("on", s.config.dry_run);
+  document.getElementById("autoDot").style.display = s.config.auto_trade_enabled ? "inline-block" : "none";
+  document.getElementById("liveTag").style.display = s.config.auto_trade_enabled ? "inline-block" : "none";
+  document.getElementById("autoStatusText").textContent = s.config.auto_trade_enabled
+    ? `Running on ${s.config.auto_tf} — fires when confidence ≥ ${s.config.min_confidence}%. ${s.config.dry_run ? '(dry run — no real orders yet)' : 'LIVE — placing real orders.'}`
+    : "Off. Flip the switch to let the engine trade for you.";
+
+  const lockBanner = document.getElementById("lockBanner");
+  const locked = (s.config.daily_loss_limit>0 && s.pnl_today<=-s.config.daily_loss_limit) || (s.config.daily_win_target>0 && s.pnl_today>=s.config.daily_win_target);
+  lockBanner.style.display = locked ? "block" : "none";
+  lockBanner.textContent = locked ? "Daily limit reached — new auto-orders blocked until settings are reset." : "";
+}
+
+function refreshAll() { refreshStatus(); refreshChart(); refreshSignal(); refreshSignalsAll(); refreshPositions(); refreshHistory(); refreshLog(); refreshNews(); }
+refreshAll();
+setInterval(refreshAll, 5000);
+</script>
+</body>
+</html>
